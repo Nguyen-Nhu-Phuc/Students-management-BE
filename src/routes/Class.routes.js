@@ -22,6 +22,7 @@ const {
   handleGetStudentsWithScoresAndConducts,
   handleCalculateSemesterResults
 } = require("../controllers/Class.controller");
+const { authorizeClass } = require("../middleware/schoolAccess");
 const { verifyToken, authorizeRoles } = require("../middleware/auth");
 
 
@@ -97,6 +98,7 @@ router.get(
   "/:id/students",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeClass("homeroom", (req) => req.params.id),
   handleGetStudentsWithScoresAndConducts
 );
 
@@ -105,11 +107,17 @@ router.post(
   "/calculate-semester",
   verifyToken,
   authorizeRoles("admin", "teacher"),
-  // body: { semester, classId }
+  authorizeClass("homeroom", (req) => req.body?.classId),
   handleCalculateSemesterResults
 );
 
-router.get("/:id", verifyToken, authorizeRoles("admin", "teacher"), handleGetOneClass);
+router.get(
+  "/:id",
+  verifyToken,
+  authorizeRoles("admin", "teacher"),
+  authorizeClass("class", (req) => req.params.id),
+  handleGetOneClass
+);
 
 router.delete("/:id", verifyToken, authorizeRoles("admin"), handleDeleteClass);
 
@@ -140,6 +148,7 @@ router.post(
   "/students-scores",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeClass("subject", (req) => req.body?.classId, (req) => req.body?.subjectId),
   getStudentsWithScoresBySubjectController
 );
 

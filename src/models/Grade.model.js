@@ -1,6 +1,6 @@
 // models/Grade.js
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const GradeSchema = new Schema(
   {
@@ -38,4 +38,4 @@ const GradeSchema = new Schema(
   }
 );
 
-module.exports = mongoose.model("Grade", GradeSchema);
+module.exports = mysql.model("Grade", GradeSchema);

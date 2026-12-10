@@ -9,12 +9,13 @@ const {
 } = require("../controllers/User.controller");
 const { verifyToken, authorizeRoles } = require("../middleware/auth");
 
+const { authorizeAccount } = require("../middleware/schoolAccess");
+
 const router = express.Router();
 
 // ✅ Chỉ admin mới được đăng ký tài khoản
 router.post("/register", verifyToken, authorizeRoles("admin"), registerUser);
-router.get("/:id", verifyToken, getOneUser);
-router.post("/register-admin", registerUser);
+router.get("/:id", verifyToken, authorizeAccount, getOneUser);
 
 // Login & refresh không cần token
 router.post("/login", loginUser);

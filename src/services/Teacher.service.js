@@ -4,7 +4,7 @@ const Subject = require("../models/Subject.model");
 const Class = require("../models/Class.model");
 
 const User = require("../models/Users.model");
-const { Types } = require("mongoose");
+const { Types } = require("../db/model");
 
 const getAllTeacher = async ({ limit, offset }) => {
   try {
@@ -293,7 +293,7 @@ const teachingAssignmentToClassService = async ({ teacherId, classId, subjectIds
   // Helper + chuẩn hóa danh sách subjectIds thành string/ObjectId để so sánh/lưu
   const toIdStr = (v) => String(v && v._id ? v._id : v);
   const subjectIdStrs = subjectIds.map((id) => String(id));
-  const subjectObjectIds = subjectIdStrs.map((id) => new Types.ObjectId(id));
+  const subjectObjectIds = subjectIdStrs.map((id) => Types.ObjectId(id));
 
   // Giáo viên chỉ được gán những môn thuộc chuyên môn
   const teacherSubjects = (teacher.subjectSpecialty || []).map((s) => toIdStr(s));
@@ -343,13 +343,12 @@ const teachingAssignmentToClassService = async ({ teacherId, classId, subjectIds
   const existingSet = new Set((teacherEntry.subjects || []).map((s) => toIdStr(s)));
   for (const subId of subjectIdStrs) {
     if (!existingSet.has(subId)) {
-      teacherEntry.subjects.push(new Types.ObjectId(subId));
+      teacherEntry.subjects.push(Types.ObjectId(subId));
       existingSet.add(subId);
     }
   }
 
   // Đảm bảo Mongoose ghi nhận thay đổi nested array
-  classData.markModified("teachers");
   await classData.save();
 
   // Đảm bảo teacher.teachingClasses có classId

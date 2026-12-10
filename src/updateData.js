@@ -1,17 +1,19 @@
-const mongoose = require("mongoose");
-const Student = require("./models/ScoreSetting.model"); // đường dẫn tới file model Student
-
-const MONGO_URI = "mongodb+srv://khactriet:p2iJDlmtNbXYop5F@cluster0.inam9my.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0";
+require("dotenv").config();
+const connectDB = require("./utils/connectDB");
+const { closePool } = require("./db/mysql");
+const ScoreType = require("./models/ScoreSetting.model");
 
 async function main() {
-    await mongoose.connect(MONGO_URI);
-    console.log("✅ Connected to MongoDB");
-
-    const result = await Student.updateMany({}, { $set: { status: "active" } });
-    console.log("🔄 Update result:", result);
-
-    await mongoose.disconnect();
-    console.log("✅ Done!");
+    try {
+        await connectDB();
+        const { modifiedCount } = await ScoreType.updateMany({}, { status: "active" });
+        console.log(`Updated ${modifiedCount} score types`);
+    } finally {
+        await closePool();
+    }
 }
 
-main().catch(console.error);
+main().catch((error) => {
+    console.error(error.code || error.message);
+    process.exitCode = 1;
+});

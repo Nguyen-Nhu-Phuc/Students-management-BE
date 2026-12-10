@@ -1,36 +1,26 @@
 // middleware/authMiddleware.js
-const jwt = require("jsonwebtoken");
 const User = require("../models/Users.model");
-const TokenBlacklist = require("../models/TokenBlacklist.model");
+const { sessionMatches, verifyAccessToken } = require("../utils/jwt");
 
-const ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET || "access_secret";
-
-// Middleware xác thực token
 const verifyToken = async (req, res, next) => {
-    const authHeader = req.headers["authorization"];
-    const token = authHeader && authHeader.split(" ")[1]; // Bearer <token>
+    const match = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? "");
+    if (!match) return res.status(401).json({ message: "Access token missing" });
+    const [, token] = match;
 
-    if (!token) {
-        return res.status(401).json({ message: "Access token missing" });
-    }
-
+    let decoded;
     try {
-        // Kiểm tra token có trong blacklist không
-        const blacklistedToken = await TokenBlacklist.findOne({ token });
-        if (blacklistedToken) {
-            return res.status(401).json({ message: "Token has been revoked. Please login again." });
-        }
-
-        const decoded = jwt.verify(token, ACCESS_TOKEN_SECRET);
-        req.user = decoded; // { id, username, role }
-
-        // Lấy thêm user từ DB (nếu cần)
-        req.currentUser = await User.findById(decoded.id).select("-password");
-
-        next();
-    } catch (error) {
+        decoded = verifyAccessToken(token);
+    } catch {
         return res.status(403).json({ message: "Invalid or expired token" });
     }
+
+    const user = await User.findById(decoded.sub).select("username role linkedId refreshToken");
+    if (!user || !sessionMatches(user.refreshToken, decoded.sid)) {
+        return res.status(401).json({ message: "Session is no longer active" });
+    }
+    req.user = { id: user._id, username: user.username, role: user.role, linkedId: user.linkedId };
+    req.sessionId = decoded.sid;
+    next();
 };
 
 // Middleware phân quyền

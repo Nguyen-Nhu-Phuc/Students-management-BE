@@ -1,6 +1,6 @@
 // models/Material.js
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const MaterialSchema = new Schema(
     {
@@ -17,4 +17,4 @@ const MaterialSchema = new Schema(
     { timestamps: true }
 );
 
-module.exports = mongoose.model("Material", MaterialSchema);
+module.exports = mysql.model("Material", MaterialSchema);

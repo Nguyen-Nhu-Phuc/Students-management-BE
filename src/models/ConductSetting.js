@@ -1,6 +1,6 @@
 // models/ConductSetting.model.js
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const ConductSettingSchema = new Schema(
     {
@@ -27,4 +27,4 @@ const ConductSettingSchema = new Schema(
     { timestamps: true }
 );
 
-module.exports = mongoose.model("ConductSetting", ConductSettingSchema);
+module.exports = mysql.model("ConductSetting", ConductSettingSchema);

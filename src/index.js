@@ -3,7 +3,10 @@ const cors = require("cors");
 const morgan = require("morgan");
 require("dotenv").config();
 
+const localize = require("./middleware/localize");
 const connectDB = require("./utils/connectDB");
+const { closePool } = require("./db/mysql");
+const { jwtSecrets } = require("./utils/jwt");
 const PORT = process.env.PORT || 3000;
 
 const app = express();
@@ -11,6 +14,7 @@ const app = express();
 // Middleware
 app.use(cors());
 app.use(morgan("dev"));
+app.use(localize);
 app.use(express.json());
 
 // Routes
@@ -49,13 +53,33 @@ app.use("/v1/api/conduct-setting", conductRoutes);
 // app.use("/api/friends", friendRequest);
 // app.use("/api/chat", chatRoutes);
 
-connectDB();
-
 app.get("/", (req, res) => {
-  res.send("Successfully connected!");
+  res.send(res.get("Content-Language")
+    ? res.translate("Successfully connected!")
+    : "Successfully connected!");
 });
 
-// Khởi động server
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-});
+async function start() {
+  jwtSecrets();
+  await connectDB();
+  const server = app.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT}`);
+  });
+
+  const shutdown = () => server.close(async () => {
+    await closePool();
+  });
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
+  return server;
+}
+
+if (require.main === module) {
+  start().catch(async (error) => {
+    console.error("Startup failed:", error.code || error.message);
+    await closePool();
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { app, start };

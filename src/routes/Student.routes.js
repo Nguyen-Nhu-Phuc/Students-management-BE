@@ -23,9 +23,16 @@ const {
   getMyClassController,
 } = require("../controllers/Student.controller");
 const { verifyToken, authorizeRoles } = require("../middleware/auth");
+const { authorizeClass, authorizeStudent } = require("../middleware/schoolAccess");
 const { uploadExcel } = require("../middleware/uploadMiddleware");
 
-router.post("/", verifyToken, handleGetAllStudent);
+router.post(
+  "/",
+  verifyToken,
+  authorizeRoles("admin", "teacher"),
+  authorizeClass("class", (req) => req.body?.classId),
+  handleGetAllStudent
+);
 
 router.get(
   "/count",
@@ -60,6 +67,7 @@ router.get(
   "/:id/full",
   verifyToken,
   authorizeRoles("admin", "teacher", "student"),
+  authorizeStudent("profile", (req) => [{ studentId: req.params.id }]),
   getOneStudentController
 );
 
@@ -67,6 +75,7 @@ router.get(
   "/:id",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeStudent("profile", (req) => [{ studentId: req.params.id }]),
   getOneStudentController
 );
 router.post(
@@ -86,7 +95,7 @@ router.patch(
 router.post(
   "/no-class/all",
   verifyToken,
-  authorizeRoles("admin", "teacher"),
+  authorizeRoles("admin"),
   getStudentAllNotInClassController
 );
 
@@ -119,6 +128,7 @@ router.patch(
   "/input-score/:studentId/:scoreId",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeStudent("subject", (req) => [req.params]),
   inputScoreForStudentController
 );
 
@@ -127,6 +137,7 @@ router.post(
   "/input-scores-multiple",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeStudent("subject", (req) => req.body?.scores),
   inputScoresForMultipleStudentsController
 );
 
@@ -135,6 +146,7 @@ router.post(
   "/add-score-column",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeStudent("subject", (req) => [{ studentId: req.body?.studentId, subjectId: req.body?.subjectId }]),
   addScoreColumnForStudentController
 );
 
@@ -143,6 +155,7 @@ router.delete(
   "/remove-score-column/:studentId/:scoreId",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeStudent("subject", (req) => [req.params]),
   removeScoreColumnForStudentController
 );
 
@@ -151,6 +164,7 @@ router.post(
   "/add-score-column-for-class",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeClass("subject", (req) => req.body?.classId, (req) => req.body?.subjectId),
   addScoreColumnForAllStudentsInClassController
 );
 
@@ -159,6 +173,7 @@ router.post(
   "/conduct/:id",
   verifyToken,
   authorizeRoles("admin", "teacher"),
+  authorizeStudent("homeroom", (req) => [{ studentId: req.params.id }]),
   addConductForStudentController
 );
 

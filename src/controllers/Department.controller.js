@@ -86,7 +86,7 @@ const listSelectHeadOfDepartmentController = async (req, res) => {
     const data = await departmentService.listSelectHeadOfDepartmentService({ id })
 
     res.status(200).json({
-      message: `Danh sách giáo viên thuộc bộ môn ${data.department}`,
+      message: res.translate("Danh sách giáo viên thuộc bộ môn %s", data.department),
       data: data
     })
   } catch (error) {
@@ -104,7 +104,7 @@ const getAllSubjectInDepartmentController = async (req, res) => {
     const data = await departmentService.getAllSubjectInDepartmentService({ id })
 
     res.status(200).json({
-      message: `Danh sách giáo viên thuộc bộ môn ${data.department}`,
+      message: res.translate("Danh sách giáo viên thuộc bộ môn %s", data.department),
       data: data
     })
   } catch (error) {

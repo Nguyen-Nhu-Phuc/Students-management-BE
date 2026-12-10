@@ -1,6 +1,5 @@
 const bcrypt = require("bcryptjs");
 const User = require("../models/Users.model");
-const jwt = require("jsonwebtoken");
 
 const changePassword = async ({ userId, oldPassword, newPassword }) => {
   try {
@@ -19,8 +18,11 @@ const changePassword = async ({ userId, oldPassword, newPassword }) => {
     }
 
     const hashedNewPassword = await bcrypt.hash(newPassword, 10);
-    user.password = hashedNewPassword;
-    await user.save();
+    const result = await User.updateOne(
+      { _id: userId, password: user.password },
+      { password: hashedNewPassword, refreshToken: null }
+    );
+    if (!result.matchedCount) throw new Error("Old password is incorrect");
 
     return true; 
     
@@ -41,8 +43,7 @@ const resetPassword = async ({ userId, newPassword }) => {
     }
 
     const hashedNewPassword = await bcrypt.hash(newPassword, 10);
-    user.password = hashedNewPassword;
-    await user.save();
+    await User.updateOne({ _id: userId }, { password: hashedNewPassword, refreshToken: null });
 
     return true;
   } catch (error) {

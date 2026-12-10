@@ -13,6 +13,7 @@ const handleGetAllStudent = async (req, res) => {
       search,
       classId,
       schoolYear,
+      rosterOnly: req.user.role === "teacher",
     });
 
     res.status(200).json({
@@ -241,7 +242,7 @@ const importStudentsFromExcelController = async (req, res) => {
     }
 
     return res.status(200).json({
-      message: `Import thành công ${result.imported} học sinh`,
+      message: res.translate("Import thành công %s học sinh", result.imported),
       imported: result.imported,
       students: result.students,
     });
@@ -262,6 +263,21 @@ const importStudentsFromExcelController = async (req, res) => {
   }
 };
 
+function scoreMutationResponse(res, result) {
+  const subjectId = res.locals.scoreSubjectId;
+  if (!subjectId) return result;
+  const { _id, studentCode, fullName, scores } = result.student;
+  return {
+    ...result,
+    student: {
+      _id,
+      studentCode,
+      fullName,
+      scores: scores.filter((score) => (score.subjectId?._id ?? score.subjectId) === subjectId),
+    },
+  };
+}
+
 // Nhập điểm cho một học sinh
 const inputScoreForStudentController = async (req, res) => {
   try {
@@ -280,7 +296,7 @@ const inputScoreForStudentController = async (req, res) => {
       score
     );
 
-    return res.status(200).json(result);
+    return res.status(200).json(scoreMutationResponse(res, result));
   } catch (error) {
     return res.status(400).json({
       message: "Không thể nhập điểm",
@@ -333,7 +349,7 @@ const addScoreColumnForStudentController = async (req, res) => {
       scoreTypeId
     );
 
-    return res.status(200).json(result);
+    return res.status(200).json(scoreMutationResponse(res, result));
   } catch (error) {
     return res.status(400).json({
       message: "Không thể thêm cột điểm",
@@ -358,7 +374,7 @@ const removeScoreColumnForStudentController = async (req, res) => {
       scoreId
     );
 
-    return res.status(200).json(result);
+    return res.status(200).json(scoreMutationResponse(res, result));
   } catch (error) {
     return res.status(400).json({
       message: "Không thể xóa cột điểm",

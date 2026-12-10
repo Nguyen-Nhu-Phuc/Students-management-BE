@@ -1,14 +1,14 @@
-const mongoose = require("mongoose");
+const mysql = require("../db/model");
 
-const timetableSchema = new mongoose.Schema(
+const timetableSchema = new mysql.Schema(
     {
         classId: {
-            type: mongoose.Schema.Types.ObjectId,
+            type: mysql.Schema.Types.ObjectId,
             ref: "Class",
             required: true,
         },
         gradeId: {
-            type: mongoose.Schema.Types.ObjectId,
+            type: mysql.Schema.Types.ObjectId,
             ref: "Grade",
             required: true,
         },
@@ -21,12 +21,12 @@ const timetableSchema = new mongoose.Schema(
                 },
                 lesson: { type: Number, required: true },
                 subjectId: {
-                    type: mongoose.Schema.Types.ObjectId,
+                    type: mysql.Schema.Types.ObjectId,
                     ref: "Subject",
                     required: true,
                 },
                 teacherId: {
-                    type: mongoose.Schema.Types.ObjectId,
+                    type: mysql.Schema.Types.ObjectId,
                     ref: "Teacher",
                     required: true,
                 },
@@ -38,4 +38,4 @@ const timetableSchema = new mongoose.Schema(
 
 timetableSchema.index({ classId: 1 }, { unique: true });
 
-module.exports = mongoose.model("Timetable", timetableSchema);
+module.exports = mysql.model("Timetable", timetableSchema);

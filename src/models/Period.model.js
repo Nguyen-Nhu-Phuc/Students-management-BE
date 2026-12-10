@@ -1,6 +1,6 @@
 // models/Period.js
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const PeriodSchema = new Schema(
   {
@@ -25,4 +25,4 @@ const PeriodSchema = new Schema(
   }
 );
 
-module.exports = mongoose.model("Period", PeriodSchema);
+module.exports = mysql.model("Period", PeriodSchema);

@@ -1,6 +1,6 @@
 // models/ScoreType.model.js
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const ScoreTypeSchema = new Schema(
     {
@@ -33,4 +33,4 @@ const ScoreTypeSchema = new Schema(
     { timestamps: true }
 );
 
-module.exports = mongoose.model("ScoreType", ScoreTypeSchema);
+module.exports = mysql.model("ScoreType", ScoreTypeSchema);

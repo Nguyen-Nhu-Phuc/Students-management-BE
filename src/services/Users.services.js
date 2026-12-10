@@ -3,12 +3,14 @@ const bcrypt = require("bcryptjs");
 const User = require("../models/Users.model");
 const Student = require("../models/Student.model");
 const Teacher = require("../models/Teacher.model");
-const TokenBlacklist = require("../models/TokenBlacklist.model");
-const { generateAccessToken, generateRefreshToken } = require("../utils/jwt");
-const jwt = require("jsonwebtoken");
+const { issueTokens, sessionMatches, sessionRecord, verifyRefreshToken } = require("../utils/jwt");
+const { transaction } = require("../db/mysql");
 
 // Đăng ký
 const register = async ({ username, password, role, profileData }) => {
+    if (typeof username !== "string" || !username || typeof password !== "string" || !password) {
+        throw new Error("Username and password are required");
+    }
     if (!["admin", "student", "teacher"].includes(role)) {
         throw new Error("Invalid role");
     }
@@ -20,113 +22,93 @@ const register = async ({ username, password, role, profileData }) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    let linkedDoc = null;
-    let roleRef = null;
+    return transaction(async (session) => {
+        let linkedDoc = null;
+        let roleRef = null;
 
-    if (role === "student") {
-        linkedDoc = await Student.create(profileData);
-        roleRef = "Student";
-    }
+        if (role === "student") {
+            linkedDoc = await Student.create(profileData, { session });
+            roleRef = "Student";
+        } else if (role === "teacher") {
+            linkedDoc = await Teacher.create(profileData, { session });
+            roleRef = "Teacher";
+        }
 
-    if (role === "teacher") {
-        linkedDoc = await Teacher.create(profileData);
-        roleRef = "Teacher";
-    }
+        const user = new User({
+            username,
+            password: hashedPassword,
+            role,
+            roleRef,
+            linkedId: linkedDoc?._id ?? null,
+        });
+        const { accessToken, refreshToken, record } = issueTokens(user);
+        user.refreshToken = record;
+        await user.save({ session });
 
-    if (role === "admin") {
-        roleRef = null;
-    }
-
-    const newUser = await User.create({
-        username,
-        password: hashedPassword,
-        role,
-        roleRef,
-        linkedId: linkedDoc?._id || null,
+        return { user, accessToken, refreshToken };
     });
-
-    // Tạo token
-    const accessToken = generateAccessToken(newUser);
-    const refreshToken = generateRefreshToken(newUser);
-
-    // Lưu refreshToken vào DB
-    newUser.refreshToken = refreshToken;
-    await newUser.save();
-
-    return { user: newUser, accessToken, refreshToken };
 };
 
 // Đăng nhập
 const login = async ({ username, password }) => {
-    const user = await User.findOne({ username });
-    if (!user) {
-        throw new Error("User not found");
+    if (typeof username !== "string" || typeof password !== "string") {
+        throw new Error("Invalid credentials");
+    }
+    const account = await User.findOne({ username });
+    if (!account || !await bcrypt.compare(password, account.password)) {
+        throw new Error("Invalid credentials");
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-        throw new Error("Invalid password");
-    }
+    return transaction(async (session) => {
+        const user = await User.findById(account._id).session(session).forUpdate();
+        if (!user || user.password !== account.password) throw new Error("Invalid credentials");
+        const { accessToken, refreshToken, record } = issueTokens(user);
+        user.refreshToken = record;
+        user.lastLogin = new Date();
+        await user.save({ session });
 
-    const accessToken = generateAccessToken(user);
-    const refreshToken = generateRefreshToken(user);
-
-    user.refreshToken = refreshToken;
-    user.lastLogin = new Date();
-    await user.save();
-
-    return { user, accessToken, refreshToken };
+        return { user, accessToken, refreshToken };
+    });
 };
 
-// Refresh token
+class InvalidRefreshTokenError extends Error {
+    constructor() {
+        super("Invalid refresh token");
+    }
+}
+
+// A refresh token can be consumed only once, even by concurrent requests.
 const refreshAccessToken = async (refreshToken) => {
-    const user = await User.findOne({ refreshToken });
-    if (!user) {
-        throw new Error("Invalid refresh token");
+    let claims;
+    try {
+        claims = verifyRefreshToken(refreshToken);
+    } catch {
+        throw new InvalidRefreshTokenError();
     }
 
-    try {
-        jwt.verify(
-            refreshToken,
-            process.env.REFRESH_TOKEN_SECRET || "refresh_secret"
-        );
-        const accessToken = generateAccessToken(user);
-        return { accessToken };
-    } catch (err) {
-        throw new Error("Refresh token expired or invalid");
-    }
+    return transaction(async (session) => {
+        const user = await User.findById(claims.sub).session(session).forUpdate();
+        if (!user || user.refreshToken !== sessionRecord(claims.sid, refreshToken) ||
+            claims.exp <= Math.floor(Date.now() / 1000)) {
+            throw new InvalidRefreshTokenError();
+        }
+        const { accessToken, refreshToken: nextRefreshToken, record } = issueTokens(user, claims);
+        user.refreshToken = record;
+        await user.save({ session });
+
+        return { accessToken, refreshToken: nextRefreshToken };
+    });
 };
 
-// Đăng xuất
-const logout = async (userId, accessToken) => {
-    try {
-        const user = await User.findById(userId);
-        if (!user) {
-            throw new Error("User not found");
-        }
-
+const logout = async (userId, sessionId) => {
+    await transaction(async (session) => {
+        const user = await User.findById(userId).session(session).forUpdate();
+        if (!user || !sessionMatches(user.refreshToken, sessionId)) return;
         user.refreshToken = null;
-        await user.save();
-
-        // Thêm access token vào blacklist
-        if (accessToken) {
-            // Decode token để lấy expiration time
-            const decoded = jwt.decode(accessToken);
-            const expiresAt = new Date(decoded.exp * 1000); // Convert từ seconds sang milliseconds
-
-            await TokenBlacklist.create({
-                token: accessToken,
-                userId: userId,
-                expiresAt: expiresAt,
-            });
-        }
-
-        return { message: "Logout successful" };
-    } catch (err) {
-        throw new Error(err.message || "Logout failed");
-    }
+        await user.save({ session });
+    });
+    return { message: "Logout successful" };
 };
-
 
 const getOneUserService = async (userId) => {
     try {
@@ -144,6 +126,7 @@ module.exports = {
     register,
     login,
     refreshAccessToken,
+    InvalidRefreshTokenError,
     logout,
     getOneUserService
 };

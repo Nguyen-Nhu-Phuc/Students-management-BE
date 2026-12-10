@@ -1,2 +1,20 @@
-package-lock.json
-node_modules
+# Dependencies
+node_modules/
+
+# Local environment files and credentials
+.env
+.env.*
+!.env.example
+
+# Logs and test output
+*.log
+/coverage/
+
+# Uploaded files and local data exports
+/public/uploads/
+/mongo-export/
+/test-students.xlsx
+/template.xlsx
+
+# macOS metadata
+.DS_Store

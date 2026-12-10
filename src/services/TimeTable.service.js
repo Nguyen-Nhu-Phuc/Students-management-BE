@@ -266,7 +266,7 @@ const updateSingleLessonService = async ({
     if (!classData) throw new Error("Không tìm thấy lớp học");
 
     // 🔹 3️⃣ Lấy tiết cần sửa trong timetable
-    const targetLesson = timetable.timetable.id(lessonId);
+    const targetLesson = timetable.timetable.find((entry) => entry._id === String(lessonId).toLowerCase());
     if (!targetLesson) throw new Error("Không tìm thấy tiết học trong thời khóa biểu");
 
     // ⚠️ Lưu thông tin cũ NGAY LẬP TỨC trước khi update (quan trọng!)

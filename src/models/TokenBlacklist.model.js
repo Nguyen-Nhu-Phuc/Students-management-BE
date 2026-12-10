@@ -1,5 +1,5 @@
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const TokenBlacklistSchema = new Schema(
     {
@@ -7,10 +7,11 @@ const TokenBlacklistSchema = new Schema(
             type: String,
             required: true,
             unique: true,
+            sqlType: "VARCHAR(3072) CHARACTER SET ascii COLLATE ascii_bin",
         },
         userId: {
             type: Schema.Types.ObjectId,
-            ref: "User",
+            ref: "Users",
             required: true,
         },
         expiresAt: {
@@ -21,7 +22,6 @@ const TokenBlacklistSchema = new Schema(
     { timestamps: true }
 );
 
-// Tự động xóa token đã hết hạn
-TokenBlacklistSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+TokenBlacklistSchema.index({ expiresAt: 1 });
 
-module.exports = mongoose.model("TokenBlacklist", TokenBlacklistSchema);
+module.exports = mysql.model("TokenBlacklist", TokenBlacklistSchema);

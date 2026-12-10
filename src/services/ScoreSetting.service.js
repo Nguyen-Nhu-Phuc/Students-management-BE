@@ -104,7 +104,8 @@ const syncScoreTypesService = async (classId, subjectId) => {
             model: "Subject"
         }).populate({
             path: "students",
-            model: "Student"
+            model: "Student",
+            match: { currentClass: classId }
         });
 
         if (!classInfo) {
@@ -119,7 +120,7 @@ const syncScoreTypesService = async (classId, subjectId) => {
 
         // Kiểm tra môn học có được dạy trong lớp này không
         const isSubjectTaught = classInfo.teachers.some(teacherObj =>
-            teacherObj.subjects && teacherObj.subjects.some(s => s._id.equals(subjectId))
+            teacherObj.subjects && teacherObj.subjects.some(s => String(s._id) === String(subjectId))
         );
 
         if (!isSubjectTaught) {
@@ -144,7 +145,7 @@ const syncScoreTypesService = async (classId, subjectId) => {
             for (const scoreType of activeScoreTypes) {
                 // Kiểm tra xem điểm này đã tồn tại chưa
                 const existingScore = currentScores.find(
-                    s => s.subjectId.equals(subjectId) && s.scoreTypeId.equals(scoreType._id)
+                    s => String(s.subjectId) === String(subjectId) && String(s.scoreTypeId) === String(scoreType._id)
                 );
 
                 // Chỉ thêm nếu chưa tồn tại

@@ -2,7 +2,7 @@ const Department = require("../models/Department.model");
 const Teacher = require("../models/Teacher.model");
 const Subject = require("../models/Subject.model");
 
-const mongoose = require('mongoose');
+const mysql = require('../db/model');
 
 const createDepartmentService = async (data) => {
   const { name, description, teachers, subjects } = data;
@@ -48,8 +48,8 @@ const createDepartmentService = async (data) => {
   const newDepartment = new Department({
     name,
     description,
-    teachers: teachers?.map((t) => new mongoose.Types.ObjectId(t)),
-    subjects: subjects?.map((s) => new mongoose.Types.ObjectId(s)),
+    teachers: teachers?.map((t) => mysql.Types.ObjectId(t)),
+    subjects: subjects?.map((s) => mysql.Types.ObjectId(s)),
   });
 
   const saved = await newDepartment.save();
@@ -104,7 +104,7 @@ const getDepartmentByIdService = async (id) => {
 const updateDepartmentService = async (id, data) => {
   const { name, description, teachers, subjects } = data;
 
-  const session = await mongoose.startSession();
+  const session = await mysql.startSession();
   try {
     let updatedDepartment;
 
@@ -132,9 +132,9 @@ const updateDepartmentService = async (id, data) => {
       department.name = name ?? department.name;
       department.description = description ?? department.description;
       department.teachers =
-        teachers?.map((t) => new mongoose.Types.ObjectId(t)) ?? department.teachers;
+        teachers?.map((t) => mysql.Types.ObjectId(t)) ?? department.teachers;
       department.subjects =
-        subjects?.map((s) => new mongoose.Types.ObjectId(s)) ?? department.subjects;
+        subjects?.map((s) => mysql.Types.ObjectId(s)) ?? department.subjects;
 
       await department.save({ session });
 
@@ -278,7 +278,7 @@ const updateDepartmentService = async (id, data) => {
       .populate("subjects", "subjectName")
       .populate("head", "fullName");
   } finally {
-    session.endSession();
+    await session.endSession();
   }
 };
 
@@ -333,7 +333,7 @@ const assignHeadOfDepartmentService = async (departmentId, teacherId) => {
   }
 
   // 4️⃣ Cập nhật trưởng bộ môn
-  department.head = new mongoose.Types.ObjectId(teacherId)
+  department.head = mysql.Types.ObjectId(teacherId)
   const updated = await department.save()
 
   return updated

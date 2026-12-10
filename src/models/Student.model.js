@@ -1,6 +1,6 @@
 // models/Student.js
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const StudentSchema = new Schema(
     {
@@ -64,4 +64,4 @@ const StudentSchema = new Schema(
     { timestamps: true }
 );
 
-module.exports = mongoose.model("Student", StudentSchema);
+module.exports = mysql.model("Student", StudentSchema);

@@ -1,5 +1,5 @@
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const TeacherSchema = new Schema(
   {
@@ -30,4 +30,4 @@ const TeacherSchema = new Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model("Teacher", TeacherSchema);
+module.exports = mysql.model("Teacher", TeacherSchema);

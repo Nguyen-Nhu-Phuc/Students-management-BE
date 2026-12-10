@@ -1,7 +1,7 @@
 const Class = require("../models/Class.model");
 const Student = require("../models/Student.model");
 const Teacher = require("../models/Teacher.model");
-const mongoose = require("mongoose");
+const mysql = require("../db/model");
 const Grade = require("../models/Grade.model");
 
 const createClass = async (data) => {
@@ -92,7 +92,6 @@ const getOneClass = async (classId) => {
 
     const classData = await Class.findById(classId)
       .populate("homeroomTeacher", "fullName")
-      .populate("students", "fullName studentCode gender dob active")
       .populate("grade", "gradeName gradeCode schoolYear")
       .populate([
         {
@@ -105,6 +104,7 @@ const getOneClass = async (classId) => {
         },
         {
           path: "students",
+          match: { currentClass: classId },
           select: "fullName studentCode gender dob admissionYear active",
         },
         {
@@ -155,6 +155,7 @@ const getStudentsWithScoresAndConducts = async (classId) => {
 
     const classInfo = await Class.findById(classId).populate({
       path: "students",
+      match: { currentClass: classId },
       select: "_id studentCode fullName gender dob admissionYear active scores conducts",
       populate: [
         { path: "scores.subjectId", select: "subjectName subjectCode" },
@@ -255,7 +256,7 @@ const calculateSemesterResults = async ({ semester, classId }) => {
 
   // Nếu là CN, không cần validate điểm, chỉ lấy học sinh và tính từ HKI/HKII
   if (semester === "CN") {
-    const students = await Student.find({ _id: { $in: classInfo.students } })
+    const students = await Student.find({ _id: { $in: classInfo.students }, currentClass: classId })
       .populate({ path: "conducts.conduct", select: "_id name displayName semester" });
 
     // Validation: đảm bảo mỗi học sinh đã được đánh giá hạnh kiểm cho HKII (sử dụng hạnh kiểm HK2 cho cả năm)
@@ -275,8 +276,8 @@ const calculateSemesterResults = async ({ semester, classId }) => {
       throw new Error(`Các học sinh sau chưa được đánh giá hạnh kiểm học kỳ II (cần cho tính cả năm): ${studentList}${more}`);
     }
 
-    const session = await mongoose.startSession();
-    session.startTransaction();
+    const session = await mysql.startSession();
+    await session.startTransaction();
     try {
       for (const stu of students) {
         // Tính GPA cho CN: (GPA_HKI + 2*GPA_HKII)/3
@@ -301,11 +302,11 @@ const calculateSemesterResults = async ({ semester, classId }) => {
       }
 
       await session.commitTransaction();
-      session.endSession();
+      await session.endSession();
       return { message: `Tính điểm cả năm cho lớp ${classInfo.className} thành công`, total: students.length };
     } catch (err) {
       await session.abortTransaction();
-      session.endSession();
+      await session.endSession();
       throw err;
     }
   }
@@ -317,7 +318,7 @@ const calculateSemesterResults = async ({ semester, classId }) => {
   }
 
   // Lấy tất cả học sinh của lớp, populate scores và conducts
-  const students = await Student.find({ _id: { $in: classInfo.students } })
+  const students = await Student.find({ _id: { $in: classInfo.students }, currentClass: classId })
     .populate({ path: "scores.subjectId", select: "_id subjectName" })
     .populate({ path: "scores.scoreTypeId", select: "_id name displayName defaultCoefficient semester" })
     .populate({ path: "conducts.conduct", select: "_id name displayName semester" });
@@ -362,8 +363,8 @@ const calculateSemesterResults = async ({ semester, classId }) => {
   }
 
   // All validated -> begin transaction to write results
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  const session = await mysql.startSession();
+  await session.startTransaction();
   try {
     for (const stu of students) {
       // Tính điểm trung bình từng môn
@@ -473,11 +474,11 @@ const calculateSemesterResults = async ({ semester, classId }) => {
     }
 
     await session.commitTransaction();
-    session.endSession();
+    await session.endSession();
     return { message: `Tính điểm học kỳ ${semester} cho lớp ${classInfo.className} thành công`, total: students.length };
   } catch (err) {
     await session.abortTransaction();
-    session.endSession();
+    await session.endSession();
     throw err;
   }
 };
@@ -495,10 +496,6 @@ const getClassByHomeroomTeacher = async (teacherId) => {
             path: "subjectSpecialty",
             select: "subjectName",
           },
-        },
-        {
-          path: "students",
-          select: "fullName studentCode gender dob admissionYear active",
         },
         {
           path: "teachers",
@@ -535,7 +532,11 @@ const getClassByHomeroomTeacher = async (teacherId) => {
 
     if (!classData) throw new Error("Không tìm thấy lớp do giáo viên chủ nhiệm");
 
-    return classData;
+    return classData.populate({
+      path: "students",
+      match: { currentClass: classData._id },
+      select: "fullName studentCode gender dob admissionYear active",
+    });
   } catch (error) {
     throw new Error(error.message || "Không thể lấy lớp theo giáo viên chủ nhiệm");
   }
@@ -845,8 +846,8 @@ const getListClassesNotSubjectAssignment = async (subjectIds = []) => {
   try {
 
     const subjectObjectIds = (Array.isArray(subjectIds) ? subjectIds : [subjectIds])
-      .filter((id) => mongoose.Types.ObjectId.isValid(id))
-      .map((id) => new mongoose.Types.ObjectId(id));
+      .filter((id) => mysql.Types.ObjectId.isValid(id))
+      .map((id) => mysql.Types.ObjectId(id));
 
     // Lấy các lớp không có bất kỳ giáo viên nào được phân công những môn trong subjectIds
     const query =
@@ -1025,6 +1026,7 @@ const getStudentsWithScoresBySubject = async (classId, subjectId) => {
       .populate({
         path: "students",
         model: "Student",
+        match: { currentClass: classId },
         select: "studentCode fullName gender dob scores"
       })
       .populate({
@@ -1053,7 +1055,7 @@ const getStudentsWithScoresBySubject = async (classId, subjectId) => {
 
     // Kiểm tra môn học có được dạy trong lớp này không
     const isSubjectTaught = classInfo.teachers.some(teacherObj =>
-      teacherObj.subjects && teacherObj.subjects.some(s => s._id.equals(subjectId))
+      teacherObj.subjects && teacherObj.subjects.some(s => String(s._id) === String(subjectId))
     );
 
     if (!isSubjectTaught) {
@@ -1067,13 +1069,13 @@ const getStudentsWithScoresBySubject = async (classId, subjectId) => {
     const studentsWithScores = classInfo.students.map(student => {
       // Lọc điểm của môn học này
       const subjectScores = student.scores.filter(score =>
-        score.subjectId.equals(subjectId)
+        String(score.subjectId) === String(subjectId)
       );
 
       // Trả về TẤT CẢ các cột điểm (kể cả trùng loại)
       const allScores = subjectScores.map(scoreRecord => {
         // Tìm thông tin scoreType
-        const scoreType = activeScoreTypes.find(st => st._id.equals(scoreRecord.scoreTypeId));
+        const scoreType = activeScoreTypes.find(st => String(st._id) === String(scoreRecord.scoreTypeId));
 
         return {
           scoreId: scoreRecord._id, // ID duy nhất của cột điểm

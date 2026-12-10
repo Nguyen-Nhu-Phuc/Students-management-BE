@@ -2,7 +2,7 @@ const Student = require("../models/Student.model");
 const Class = require("../models/Class.model");
 const Subject = require("../models/Subject.model");
 const User = require("../models/Users.model");
-const mongoose = require("mongoose");
+const mysql = require("../db/model");
 const ExcelJS = require("exceljs");
 const bcrypt = require("bcryptjs");
 
@@ -12,6 +12,7 @@ const getAllStudent = async ({
   search,
   classId,
   schoolYear,
+  rosterOnly = false,
 }) => {
   const queryLimit = parseInt(limit) || 10;
   const queryOffset = parseInt(offset) || 0;
@@ -43,8 +44,12 @@ const getAllStudent = async ({
       select: ["timetable", "className", "schoolYear"],
     });
 
+  if (rosterOnly) {
+    studentQuery = studentQuery.select("studentCode fullName gender dob admissionYear active currentClass");
+  }
+
   // Khi lọc theo lớp (nhập điểm/hạnh kiểm), không cần tải toàn bộ scores/history
-  if (!isClassQuery) {
+  if (!isClassQuery && !rosterOnly) {
     studentQuery = studentQuery.populate("studyHistory").populate("scores");
   }
 
@@ -110,8 +115,8 @@ const getOneStudent = async ({ id }) => {
 };
 
 const moveUpToGradeService = async ({ arrayStudent, newClass }) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  const session = await mysql.startSession();
+  await session.startTransaction();
 
   try {
     if (!Array.isArray(arrayStudent) || arrayStudent.length === 0) {
@@ -138,7 +143,7 @@ const moveUpToGradeService = async ({ arrayStudent, newClass }) => {
         student.studyHistory = [];
       }
       if (oldClassId) {
-        student.studyHistory.push(oldClassId);
+        student.studyHistory.push({ classId: oldClassId });
       }
 
       student.currentClass = newClass;
@@ -162,11 +167,11 @@ const moveUpToGradeService = async ({ arrayStudent, newClass }) => {
     }
 
     await session.commitTransaction();
-    session.endSession();
+    await session.endSession();
     return data;
   } catch (err) {
     await session.abortTransaction().catch(() => {});
-    session.endSession();
+    await session.endSession();
     throw err;
   }
 };
@@ -623,8 +628,8 @@ const importStudentsFromExcel = async (filePath) => {
     }
 
     // Use transaction to ensure data consistency
-    const session = await mongoose.startSession();
-    session.startTransaction();
+    const session = await mysql.startSession();
+    await session.startTransaction();
 
     try {
       // Create students and users
@@ -658,7 +663,7 @@ const importStudentsFromExcel = async (filePath) => {
       }
 
       await session.commitTransaction();
-      session.endSession();
+      await session.endSession();
 
       return {
         success: true,
@@ -668,7 +673,7 @@ const importStudentsFromExcel = async (filePath) => {
       };
     } catch (error) {
       await session.abortTransaction();
-      session.endSession();
+      await session.endSession();
 
       throw error;
     }
@@ -698,7 +703,7 @@ const inputScoreForStudent = async (studentId, scoreId, score) => {
     }
 
     // Tìm điểm theo scoreId (là _id của object trong mảng scores)
-    const scoreRecord = student.scores.id(scoreId);
+    const scoreRecord = student.scores.find((record) => record._id === String(scoreId).toLowerCase());
     if (!scoreRecord) {
       throw new Error("Không tìm thấy cột điểm");
     }
@@ -834,13 +839,13 @@ const removeScoreColumnForStudent = async (studentId, scoreId) => {
     }
 
     // Tìm điểm theo scoreId
-    const scoreRecord = student.scores.id(scoreId);
+    const scoreRecord = student.scores.find((record) => record._id === String(scoreId).toLowerCase());
     if (!scoreRecord) {
       throw new Error("Không tìm thấy cột điểm cần xóa");
     }
 
     // Xóa điểm bằng phương thức remove của Mongoose subdocument
-    scoreRecord.deleteOne();
+    student.scores = student.scores.filter((record) => record._id !== String(scoreId).toLowerCase());
     await student.save();
 
     return {
@@ -868,7 +873,7 @@ const addScoreColumnForAllStudentsInClass = async (
     }
 
     // Kiểm tra lớp có tồn tại không
-    const classInfo = await Class.findById(classId).populate("students");
+    const classInfo = await Class.findById(classId).populate({ path: "students", match: { currentClass: classId } });
     if (!classInfo) {
       throw new Error("Không tìm thấy lớp học");
     }

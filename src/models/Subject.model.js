@@ -1,6 +1,6 @@
 // models/Subject.js
-const mongoose = require("mongoose");
-const { Schema } = mongoose;
+const mysql = require("../db/model");
+const { Schema } = mysql;
 
 const SubjectSchema = new Schema(
   {
@@ -16,4 +16,4 @@ const SubjectSchema = new Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model("Subject", SubjectSchema);
+module.exports = mysql.model("Subject", SubjectSchema);

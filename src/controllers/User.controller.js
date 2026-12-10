@@ -1,5 +1,5 @@
 // controllers/UserController.js
-const { register, login, refreshAccessToken, logout, getOneUserService } = require("../services/Users.services");
+const { register, login, refreshAccessToken, InvalidRefreshTokenError, logout, getOneUserService } = require("../services/Users.services");
 
 const { changePassword, resetPassword } = require("../services/Auth.service")
 
@@ -13,7 +13,7 @@ const registerUser = async (req, res) => {
             profileData,
         });
 
-        res.status(201).json({
+        res.set("Cache-Control", "no-store").status(201).json({
             message: "Register success",
             user: {
                 id: user._id,
@@ -34,7 +34,7 @@ const loginUser = async (req, res) => {
         const { username, password } = req.body;
         const { user, accessToken, refreshToken } = await login({ username, password });
 
-        res.status(200).json({
+        res.set("Cache-Control", "no-store").status(200).json({
             message: "Login success",
             user: {
                 id: user._id,
@@ -52,15 +52,17 @@ const loginUser = async (req, res) => {
 
 const refreshTokenController = async (req, res) => {
     try {
-        const { refreshToken } = req.body;
-        const { accessToken } = await refreshAccessToken(refreshToken);
+        const tokens = await refreshAccessToken(req.body?.refreshToken);
 
-        res.status(200).json({
+        res.set("Cache-Control", "no-store").status(200).json({
             message: "New access token generated",
-            accessToken,
+            ...tokens,
         });
     } catch (error) {
-        res.status(401).json({ message: error.message });
+        if (error instanceof InvalidRefreshTokenError) {
+            return res.status(401).json({ message: error.message });
+        }
+        return res.status(500).json({ message: "Unable to refresh session" });
     }
 };
 
@@ -84,7 +86,6 @@ const handleChangePassword = async (req, res) => {
         const userId = req.user?.id;
 
         if (!userId || !oldPassword || !newPassword) {
-            console.warn("Missing fields:", { userId, oldPassword, newPassword });
             return res.status(400).json({ message: "Missing required fields" });
         }
 
@@ -138,17 +139,14 @@ const logoutUser = async (req, res) => {
             return res.status(401).json({ message: "Unauthorized" });
         }
 
-        const authHeader = req.headers.authorization;
-        const accessToken = authHeader && authHeader.split(" ")[1];
-
-        const result = await logout(userId, accessToken);
+        const result = await logout(userId, req.sessionId);
 
         return res.status(200).json({
             message: result.message,
         });
     } catch (error) {
         console.error("Logout error:", error);
-        return res.status(500).json({ message: error.message || "Logout failed" });
+        return res.status(500).json({ message: "Logout failed" });
     }
 };
 
