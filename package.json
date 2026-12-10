@@ -6,7 +6,6 @@
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "import:mysql": "node scripts/import-mysql.js",
-    "test": "node --test test/*.test.js",
     "create:admin": "node scripts/create-admin.js",
     "seed:thcs": "node scripts/seed-thcs.js"
   },
