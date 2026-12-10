@@ -20,6 +20,7 @@ app.use(express.json());
 // Routes
 const userRoutes = require("./routes/User.routes");
 const authRoutes = require("./routes/Auth.routes");
+const assistantRoutes = require("./routes/Assistant.routes");
 const classRoutes = require("./routes/Class.routes");
 const teacherRoutes = require("./routes/Teacher.routes");
 const studentRoutes = require("./routes/Student.routes");
@@ -38,6 +39,7 @@ const conductRoutes = require("./routes/ConductSetting.routes");
 
 app.use("/v1/api/users", userRoutes);
 app.use("/v1/api/auth", authRoutes);
+app.use("/v1/api/assistant", assistantRoutes);
 app.use("/v1/api/class", classRoutes);
 app.use("/v1/api/teacher", teacherRoutes);
 app.use("/v1/api/student", studentRoutes);

@@ -1051,12 +1051,12 @@ const getMyGrades = async (userId) => {
 const getMySchedule = async (userId) => {
   const user = await User.findById(userId);
   if (!user || !user.linkedId) {
-    throw new Error("Không tìm thấy thông tin học sinh liên kết!");
+    throw Object.assign(new Error("Không tìm thấy thông tin học sinh liên kết!"), { code: "STUDENT_NOT_LINKED" });
   }
 
   const student = await Student.findById(user.linkedId).lean();
   if (!student || !student.currentClass) {
-    throw new Error("Học sinh chưa được xếp lớp!");
+    throw Object.assign(new Error("Học sinh chưa được xếp lớp!"), { code: "STUDENT_NO_CLASS" });
   }
 
   const Timetable = require("../models/TimeTable.model");
