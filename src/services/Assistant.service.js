@@ -10,11 +10,18 @@ const INTENT_SCHEMA = {
   required: ["intent"],
   additionalProperties: false,
 };
+const CHAT_SCHEMA = {
+  ...INTENT_SCHEMA,
+  properties: { ...INTENT_SCHEMA.properties, answer: { type: "string" } },
+  required: ["intent", "answer"],
+};
 const EXAMPLES = [
   ["Em học gì hôm nay?", "today"],
   ["ngay mai em hoc mon gi", "tomorrow"],
   ["Tuần này tôi dạy lớp nào?", "week"],
   ["lich day thu sau", "Friday"],
+  ["Hôm nay tôi có tiết dạy nào không?", "today"],
+  ["Cho tôi xem lịch dạy của mình", "week"],
   ["Lịch học thứ năm của em", "Thursday"],
   ["Which classes do I teach on Tuesday?", "Tuesday"],
   ["What periods do I have tomorrow?", "tomorrow"],
@@ -29,38 +36,53 @@ const SCHOOL_DATE = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 const DAY_MS = 86_400_000;
-let classifying = false;
+let processing = false;
 
-async function classifyQuestion(question) {
-  if (classifying) return null;
-  classifying = true;
+async function classifyQuestion(question, { chat = false, role } = {}) {
+  if (processing) return null;
+  processing = true;
   try {
     const baseUrl = process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434";
     const response = await fetch(new URL("/api/chat", baseUrl), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       redirect: "error",
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(chat ? 55_000 : 20_000),
       body: JSON.stringify({
         model: process.env.OLLAMA_MODEL || "qwen3:4b",
         stream: false,
         think: false,
-        format: INTENT_SCHEMA,
-        options: { temperature: 0, num_predict: 100 },
+        format: chat ? CHAT_SCHEMA : INTENT_SCHEMA,
+        options: { temperature: 0, num_predict: chat ? 1000 : 100 },
         messages: [
           {
             role: "system",
             content: [
               "Classify a Vietnamese (including unaccented text) or English question about the student's own classes or the teacher's own teaching assignments.",
-              'Return an object with a single "intent" field.',
-              "Use today for hôm nay, tomorrow for ngày mai or mai, and week for tuần này or a regular weekly timetable.",
+              ...(role === "teacher" ? [
+                "The authenticated user is a teacher. The application can retrieve this teacher's own teaching timetable. Treat requests for their teaching schedule, assigned classes, or teaching periods as timetable lookups when the date range is supported, including short phrases such as lich day hom nay. Select the intent so the application can check the actual records.",
+              ] : role === "student" ? [
+                "The authenticated user is a student. The application can retrieve this student's own class timetable.",
+              ] : []),
+              ...(chat ? [
+                "You are a school learning assistant. Answer in the user's language. Explain concepts, work through exercises step by step, and help with study plans or teaching materials.",
+                "Return intent and answer. For a request to retrieve the signed-in user's actual timetable in a supported range, select its intent and leave answer empty.",
+                'For all other requests use "unsupported" as the intent and put a helpful plain-text reply in answer. Answer general questions even when they mention classes, weekdays, or study schedules.',
+                "You have no access to private grades, assignments, attendance, or other people's records. Never invent these details or claim to change records. For an unsupported timetable date, explain the available ranges.",
+              ] : ['Return an object with a single "intent" field.']),
+              "Use today for hôm nay, tomorrow for ngày mai or mai, and week for tuần này or a timetable request without an explicit date.",
               "Use the English day name for a named weekday: thứ 2 Monday, thứ 3 Tuesday, thứ 4 Wednesday, thứ 5 Thursday, thứ 6 Friday, thứ 7 Saturday, chủ nhật Sunday.",
-              "Use unsupported for another person's schedule, grades, other dates, requests to change data, or unclear questions.",
+              "For timetable lookups, use unsupported when the question asks for another person’s schedule, an unsupported date, or a change to the timetable.",
             ].join("\n"),
           },
           ...EXAMPLES.flatMap(([example, intent]) => [
             { role: "user", content: example },
-            { role: "assistant", content: JSON.stringify({ intent }) },
+            { role: "assistant", content: JSON.stringify(chat ? {
+              intent,
+              answer: intent !== "unsupported" ? "" : example.startsWith("What")
+                ? "Open your gradebook to see your recorded math grade."
+                : "Mình chỉ có thể tra cứu thời khóa biểu của tài khoản bạn đang đăng nhập.",
+            } : { intent }) },
           ]),
           { role: "user", content: question },
         ],
@@ -69,15 +91,19 @@ async function classifyQuestion(question) {
     if (!response.ok) return null;
 
     const body = await response.json();
-    const { intent } = JSON.parse(body.message.content);
+    const { intent, answer } = JSON.parse(body.message.content);
     if (!INTENTS.includes(intent)) return null;
+    if (chat && intent === "unsupported") {
+      const message = typeof answer === "string" ? answer.trim() : "";
+      return message ? { scope: "unsupported", answer: message } : null;
+    }
     return DAYS.includes(intent)
       ? { scope: "weekday", weekday: intent }
       : { scope: intent, weekday: null };
   } catch {
     return null;
   } finally {
-    classifying = false;
+    processing = false;
   }
 }
 
