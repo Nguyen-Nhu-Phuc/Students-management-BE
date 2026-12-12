@@ -1,6 +1,11 @@
+const { AsyncLocalStorage } = require("node:async_hooks");
+
+const workerDatabase = new AsyncLocalStorage();
 let pool;
 
 function getPool() {
+    const request = workerDatabase.getStore();
+    if (request) return request;
     if (pool) return pool;
     const uri = process.env.MYSQL_URL;
     if (!uri) throw new Error("MYSQL_URL is required");
@@ -23,6 +28,28 @@ function getPool() {
     }
     pool = require("mysql2/promise").createPool(options);
     return pool;
+}
+
+function withWorkerDatabase(url, work) {
+    const { connect } = require("@tidbcloud/serverless");
+    const connection = connect({ url });
+    const execute = async (client, sql, params) => [await client.execute(sql, params)];
+    return workerDatabase.run({
+        execute: (sql, params) => execute(connection, sql, params),
+        getConnection() {
+            let transaction;
+            return {
+                async beginTransaction() {
+                    transaction = await connection.begin();
+                },
+                execute: (sql, params) => execute(transaction, sql, params),
+                commit: () => transaction.commit(),
+                rollback: () => transaction.rollback(),
+                release() {},
+                destroy() {},
+            };
+        },
+    }, work);
 }
 
 async function closePool() {
@@ -92,4 +119,4 @@ async function transaction(work, session) {
     }
 }
 
-module.exports = { getPool, closePool, startSession, transaction };
+module.exports = { getPool, closePool, startSession, transaction, withWorkerDatabase };

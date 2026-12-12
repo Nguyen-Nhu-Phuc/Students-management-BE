@@ -1,11 +1,14 @@
-const path = require("node:path");
 const { I18n } = require("i18n");
 
 const locales = ["vi", "en"];
 const i18n = new I18n({
   locales,
   defaultLocale: "vi",
-  directory: path.join(__dirname, "../locales"),
+  directory: "/",
+  staticCatalog: {
+    vi: require("../locales/vi.json"),
+    en: require("../locales/en.json"),
+  },
   updateFiles: false,
 });
 

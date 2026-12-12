@@ -1,9 +1,13 @@
 const { randomBytes } = require("node:crypto");
 
-const processId = randomBytes(5);
-let counter = randomBytes(3).readUIntBE(0, 3);
+let processId;
+let counter;
 
 function newId() {
+    if (!processId) {
+        processId = randomBytes(5);
+        counter = randomBytes(3).readUIntBE(0, 3);
+    }
     const bytes = Buffer.alloc(12);
     bytes.writeUInt32BE(Math.floor(Date.now() / 1000), 0);
     processId.copy(bytes, 4);

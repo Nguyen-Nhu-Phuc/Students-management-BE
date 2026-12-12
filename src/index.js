@@ -13,7 +13,11 @@ const app = express();
 
 // Middleware
 app.use(cors());
-app.use(morgan("dev"));
+app.use(morgan((tokens, req, res) => {
+  const elapsed = tokens["response-time"](req, res);
+  const size = tokens.res(req, res, "content-length") || "-";
+  return `${req.method} ${req.originalUrl} ${tokens.status(req, res) || "-"} ${elapsed || "-"} ms - ${size}`;
+}));
 app.use(localize);
 app.use(express.json());
 

@@ -1,0 +1,8 @@
+{
+  "name": "students-management-be",
+  "account_id": "5a9e917df828c3101199a3003b97699a",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "keep_vars": true
+}
